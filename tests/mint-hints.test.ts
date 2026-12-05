@@ -247,6 +247,25 @@ describe('briefAlertLine', () => {
     expect(long.endsWith('… — no date — active')).toBe(true);
   });
 
+  it('escapes a bare "--" title and flattens control characters in third-party text (mcp-utils briefLine)', () => {
+    const now = Date.parse('2026-01-01');
+    expect(briefAlertLine({ description: '--' }, now)).toBe('\\-- — no date — active');
+    expect(briefAlertLine({ description: 'home\n\ttrip' }, now)).toBe('home trip — no date — active');
+  });
+
+  it('reads a midnight-UTC start as its calendar date in any user zone (AeroAPI dates are dates, not instants)', () => {
+    const prev = process.env.MCP_USER_TZ;
+    process.env.MCP_USER_TZ = 'America/Los_Angeles';
+    try {
+      expect(briefAlertLine({ ident: 'X1', start: '2026-03-01T00:00:00Z' }, Date.parse('2026-01-01'))).toBe(
+        'X1 — 2026-03-01 — active',
+      );
+    } finally {
+      if (prev === undefined) delete process.env.MCP_USER_TZ;
+      else process.env.MCP_USER_TZ = prev;
+    }
+  });
+
   it('reads a non-ISO start as no date rather than inventing one', () => {
     expect(briefAlertLine({ ident: 'X1', start: 'soon' }, Date.parse('2026-01-01'))).toBe('X1 — no date — active');
   });

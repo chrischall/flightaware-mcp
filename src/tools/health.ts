@@ -1,5 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/server';
-import { EdgeBlockedError, readEnvVar } from '@chrischall/mcp-utils';
+import { EdgeBlockedError, messageOf, readEnvVar } from '@chrischall/mcp-utils';
 import { registerCredentialHealthcheckTool } from '@chrischall/mcp-utils/healthcheck';
 import { client as defaultClient, type FlightAwareClient } from '../client.js';
 
@@ -31,7 +31,7 @@ export function classifyFlightAwareError(
   // key — and its message names "(HTTP 403)", which the 401/403 rule below
   // would misread. Defer to the shared ladder, which reports edge_blocked.
   if (err instanceof EdgeBlockedError) return undefined;
-  const msg = err instanceof Error ? err.message : String(err);
+  const msg = messageOf(err);
 
   if (msg.includes('Rate limited')) {
     return {

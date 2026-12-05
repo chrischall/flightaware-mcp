@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   loadDotenvSafely,
-  requireEnvVar,
+  deferredEnv,
   readTtlMsEnv,
   createApiClient,
   createResponseCache,
@@ -43,32 +43,25 @@ export interface WriteResult<T = unknown> {
 }
 
 export class FlightAwareClient {
-  private readonly apiKey: string | null;
-  private readonly configError: Error | null;
   private readonly api: ApiClient;
   private readonly cache: ResponseCache;
 
   /**
    * Defer the config error so the server still boots (and answers the host's
    * install-time tools/list probe) when AEROAPI_API_KEY isn't set yet. The
-   * error is re-raised at request time via requireKey().
+   * error is raised at request time by the deferred key's get().
    */
   constructor(opts: { fetchImpl?: typeof fetch; cacheTtlMs?: number; staticCacheTtlMs?: number; now?: () => number; timeoutMs?: number } = {}) {
     const now = opts.now ?? Date.now;
     const cacheTtlMs = opts.cacheTtlMs ?? readTtlMsEnv('AEROAPI_CACHE_TTL', DEFAULT_CACHE_TTL_MS);
     const staticCacheTtlMs = opts.staticCacheTtlMs ?? readTtlMsEnv('AEROAPI_STATIC_CACHE_TTL', DEFAULT_STATIC_CACHE_TTL_MS);
     this.cache = createResponseCache({ ttlMs: { dynamic: cacheTtlMs, static: staticCacheTtlMs }, now });
-    // The key is required to do anything, so it is read with requireEnvVar —
-    // but its throw is captured and re-raised per call (see above), not at boot.
-    try {
-      this.apiKey = requireEnvVar('AEROAPI_API_KEY');
-      this.configError = null;
-    } catch {
-      this.apiKey = null;
-      this.configError = new McpToolError('AEROAPI_API_KEY environment variable is required', {
-        hint: 'Create an AeroAPI key at https://www.flightaware.com/aeroapi/portal/ and set AEROAPI_API_KEY in your MCP host env or .env (free Personal tier is fine to start).',
-      });
-    }
+    // The key is required to do anything, but its absence is reported on the
+    // first call (deferredEnv's get() throws), never at boot.
+    const apiKey = deferredEnv('AEROAPI_API_KEY', {
+      message: 'AEROAPI_API_KEY environment variable is required',
+      hint: 'Create an AeroAPI key at https://www.flightaware.com/aeroapi/portal/ and set AEROAPI_API_KEY in your MCP host env or .env (free Personal tier is fine to start).',
+    });
     // AeroAPI authenticates with the `x-apikey` header (NOT Authorization:
     // Bearer), so we pass tokenHeader. getToken defers the config error to
     // request time. retry once on 429; on* handlers keep actionable messages.
@@ -76,7 +69,7 @@ export class FlightAwareClient {
       baseUrl: BASE_URL,
       serviceName: SERVICE,
       tokenHeader: 'x-apikey',
-      getToken: () => this.requireKey(),
+      getToken: apiKey.get,
       timeout: opts.timeoutMs ?? REQUEST_TIMEOUT_MS,
       retry: { count: 1, delayMs: 1000 },
       fetchImpl: opts.fetchImpl ?? fetch,
@@ -95,11 +88,6 @@ export class FlightAwareClient {
           hint: 'AeroAPI bills per query and rate-limits each tier — space out calls or check your usage in the portal.',
         }),
     });
-  }
-
-  private requireKey(): string {
-    if (this.configError) throw this.configError;
-    return this.apiKey!;
   }
 
   /**
