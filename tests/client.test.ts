@@ -28,7 +28,7 @@ describe('FlightAwareClient', () => {
     const c = new FlightAwareClient({ fetchImpl: fetchImpl as unknown as typeof fetch });
     const data = await c.get<{ flights: unknown[] }>('/flights/UAL123');
     expect(data.flights).toHaveLength(1);
-    const [url, init] = fetchImpl.mock.calls[0];
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit | undefined];
     expect(String(url)).toContain('/aeroapi/flights/UAL123');
     expect(headerOf(init, 'x-apikey')).toBe(KEY);
   });
@@ -43,7 +43,7 @@ describe('FlightAwareClient', () => {
     expect(res.status).toBe(201);
     expect(res.locationId).toBe('98765');
     expect(res.data).toEqual({ ident: 'UAL123' });
-    const [, init] = fetchImpl.mock.calls[0];
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit | undefined];
     expect(headerOf(init, 'x-apikey')).toBe(KEY);
     expect(init?.method).toBe('POST');
     expect(init?.body).toBe(JSON.stringify({ ident: 'UAL123' }));

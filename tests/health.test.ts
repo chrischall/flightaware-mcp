@@ -4,7 +4,9 @@ import { registerHealthcheckTools } from '../src/tools/health.js';
 import { FlightAwareClient } from '../src/client.js';
 
 function setup(env: Record<string, string | undefined>, probe?: () => Promise<unknown>) {
-  const get = vi.fn(probe ?? (async () => ({ code: 'KJFK' })));
+  const get = vi.fn<(path: string, opts?: { cache?: 'dynamic' | 'static' }) => Promise<unknown>>(
+    probe ?? (async () => ({ code: 'KJFK' })),
+  );
   const harness = createTestHarness((s) =>
     registerHealthcheckTools(s, { get } as unknown as FlightAwareClient, (k: string) => env[k]),
   );
