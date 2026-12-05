@@ -1,22 +1,20 @@
+import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { checkManifestRoster, checkPackaging, checkReleaseFiles, listBundleTools } from '@chrischall/mcp-utils/test';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const plugin = JSON.parse(
-  readFileSync(join(ROOT, '.claude-plugin', 'plugin.json'), 'utf8'),
-) as Record<string, unknown>;
+const root = join(import.meta.dirname, '..');
 
-describe('Claude Code plugin manifest', () => {
-  it('declares its MCP config under `mcpServers` (the key Claude Code reads)', () => {
-    expect(plugin).toHaveProperty('mcpServers');
-    expect(plugin).not.toHaveProperty('mcp');
+describe('packaging', () => {
+  it('manifest.json, server.json, plugin.json, marketplace.json and .mcp.json are consistent and current', () => {
+    expect(checkPackaging({ root })).toEqual([]);
   });
 
-  it('points `mcpServers` at a file that exists', () => {
-    const ref = plugin.mcpServers;
-    expect(typeof ref).toBe('string');
-    expect(existsSync(join(ROOT, ref as string))).toBe(true);
+  it('manifest.json lists exactly the served tools', async () => {
+    const registered = await listBundleTools({ root, blankEnv: ['AEROAPI_API_KEY'] });
+    expect(checkManifestRoster({ root, registered, prefix: 'fa' })).toEqual([]);
+  }, 120_000);
+
+  it('release-please bumps every version-carrying file', () => {
+    expect(checkReleaseFiles({ root })).toEqual([]);
   });
 });
