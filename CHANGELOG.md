@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.4.2](https://github.com/chrischall/flightaware-mcp/compare/v1.4.1...v1.4.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* adopt mcp-utils 3.13 shared kit (brief view, mint hints, bridge port) ([#192](https://github.com/chrischall/flightaware-mcp/issues/192)) ([7bf8fb8](https://github.com/chrischall/flightaware-mcp/commit/7bf8fb87d5b2f02b3f87924d9534c999709e0d2d))
+* **deps:** Bump cross-spawn ([#190](https://github.com/chrischall/flightaware-mcp/issues/190)) ([867cfa0](https://github.com/chrischall/flightaware-mcp/commit/867cfa08debd9ee662e6de5317e7ab7cd3dbe58d))
+* **deps:** Bump the production-dependencies group with 2 updates ([#183](https://github.com/chrischall/flightaware-mcp/issues/183)) ([42b5029](https://github.com/chrischall/flightaware-mcp/commit/42b5029800ae4b6473493847f0721c180f447cc7))
+
 ## [1.4.1](https://github.com/chrischall/flightaware-mcp/compare/v1.4.0...v1.4.1) (2026-11-07)
 
 
