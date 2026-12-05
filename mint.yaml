@@ -24,7 +24,7 @@ env:
   - name: AEROAPI_OUTPUT_DIR
     required: false
     help: >-
-      Default directory for flight-map PNGs (default: current working directory)
+      Default directory for flight-map PNGs (default: ~/Downloads/flightaware-mcp)
   - name: AEROAPI_CACHE_TTL
     required: false
     help: >-

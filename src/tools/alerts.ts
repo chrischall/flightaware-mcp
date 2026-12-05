@@ -6,10 +6,10 @@ import {
   minifiedResult,
   requireConfirmationWithFallback,
 } from '@chrischall/mcp-utils';
-import { viewArg, viewResponse } from '../view.js';
+import { alertListKit, viewArg, viewResponse } from '../view.js';
 import { client } from '../client.js';
 import { AirportCode, AlertId, FlightIdent, pageParams, qs } from './shared.js';
-import { ALERT_ALIASES, ALERT_LIST_VIEWS, briefAlertsResponse, travelMeta } from './hints.js';
+import { ALERT_ALIASES, briefAlertPage, travelMeta } from './hints.js';
 
 // The Alerts API requires a Standard/Premium AeroAPI tier; the free Personal
 // tier returns 401 for every /alerts endpoint. Surfaced in each tool's
@@ -114,21 +114,17 @@ export function registerAlertTools(server: McpServer): void {
       annotations: { readOnlyHint: true, openWorldHint: true },
       _meta: travelMeta('whats-on', { canonical: true, aliases: ALERT_ALIASES }),
       inputSchema: z.object({
-        view: z
-          .enum(ALERT_LIST_VIEWS)
-          .optional()
-          .describe(
-            'Response shape. "compact" (default) strips image/avatar URLs from the response; "full" returns FlightAware\'s payload untouched; ' +
-              '"brief" returns one line per alert, "ident route — <start date or no date> — <active|active until …|expired …|paused>", ' +
-              'inside the untrusted-data envelope, with "-- none" for no alerts and "-- more" when another page exists.',
-          ),
+        view: alertListKit.viewArg(),
         ...pageParams,
       }),
     },
     async ({ max_pages, cursor, view }) => {
       const data = await client.get(`/alerts${qs({ max_pages, cursor })}`);
-      if (view === 'brief') return briefAlertsResponse(data);
-      return viewResponse(view, data);
+      if (alertListKit.isBrief(view)) {
+        const { lines, more } = briefAlertPage(data);
+        return alertListKit.briefResult(lines, { more });
+      }
+      return alertListKit.viewResponse(view, data);
     },
   );
 

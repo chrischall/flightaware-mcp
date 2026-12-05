@@ -48,14 +48,18 @@ so the host's install-time `tools/list` probe still succeeds.
 
 ## Layout
 
-- `src/client.ts` — `FlightAwareClient` (deferred config; `get()` reads via
+- `src/client.ts` — `FlightAwareClient` (deferred config via `deferredEnv`; `get()` reads via
   `createApiClient`; `write()` mutations via `fetchRaw` + Location parsing).
 - `src/tools/shared.ts` — path-segment guards (`FlightIdent`/`AirportCode`/
   `OperatorCode`/`AlertId`), pagination/date-window schemas and `qs()`. The flight-map PNG is
   written with mcp-utils' `resolveOutputDir` + `writeBinaryOutput`.
-- `src/tools/hints.ts` — `_meta.mint` context-group hints (`travelMeta`, group
-  `travel`) and the brief rung of the one canonical read, `fa_list_alerts`
-  (*what's on*); `tests/mint-hints.test.ts` holds every served tool to it.
+- `src/tools/hints.ts` — `_meta.mint` context-group hints (`travelMeta` =
+  mcp-utils `mintMeta('travel')`) and the brief lines (mcp-utils `briefLine`)
+  of the one canonical read, `fa_list_alerts` (*what's on*);
+  `tests/mint-hints.test.ts` holds the built bundle's tools/list to the
+  contract (`expectMintHintContract`) and the repo's intent table.
+- `src/view.ts` — the `view` rungs via mcp-utils `createViewKit` (compact =
+  strip media URLs); `alertListKit` adds `brief` for `fa_list_alerts`.
 - `src/tools/{flights,airports,operators,aircraft,schedules,alerts}.ts` — each
   exports `register*Tools(server)`; `index.ts` wires them via `runMcp`.
 
@@ -74,12 +78,8 @@ so the host's install-time `tools/list` probe still succeeds.
 - **Verify before trusting a shape.** Many response shapes are coded from the
   documented v4 surface and marked **[verify-pending]** in `docs/FLIGHTAWARE-API.md`
   — re-verify against a real 200 (free Personal key) before treating as confirmed.
-- TDD; mock the network in tests. Don't hand-bump the version (release-please).
+- TDD; mock the network in tests. `npm test` typechecks `src` and `tests` (`tsconfig.test.json`, the mcp-utils test preset) before vitest.
 
-## Pull requests & release notes
+## Fleet conventions
 
-Apply exactly one release-notes label per PR (`enhancement` → Features, `bug` → Bug Fixes, `dependencies` → Dependencies, etc.), and give the PR a Conventional-Commit title — release-please parses the squash subject to pick the version bump and changelog section.
-
-**Exception for first-party runtime dependency bumps.** When bumping a package we own in `dependencies` (`@chrischall/mcp-utils`, `@chrischall/realty-core`, `@fetchproxy/server` — anything published from a chrischall-owned repo), label the PR `enhancement` or `bug` instead of `dependencies`, and use the matching Conventional-Commit prefix (`feat:` or `fix:`) instead of `chore:`/`build(deps):`. Those bumps deliver real product fixes or features through us, so they should drive a release-please version bump and show up under Features/Bug Fixes in the release notes — not get hidden under "Dependencies" (which doesn't trigger a release).
-
-**A first-party package that is only a devDependency is the exception to the exception.** A bump there ships nothing to anyone who installs this package, so title it `chore(deps-dev):` and label it `dependencies`. A `fix(deps):` title would cut a release identical to the last one and send every consumer a pointless Dependabot PR (realty-core 0.6.1–0.6.3 were exactly that). The fleet Dependabot config already does this split: `prefix: fix` for runtime, `prefix-development: chore` for dev.
+PR titles and labels, first-party dependency bumps, versioning (release-please owns it — never hand-bump), the version-carrying files and the `server.json` 100-char limit: see [`chrischall/workflows` `docs/fleet-conventions.md`](https://github.com/chrischall/workflows/blob/main/docs/fleet-conventions.md).

@@ -1,5 +1,13 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createTestHarness } from '@chrischall/mcp-utils/test';
+import { join } from 'node:path';
+import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest';
+import {
+  createTestHarness,
+  expectMintHintContract,
+  listBundleTools,
+  mintHintReport,
+  textOf,
+  type ListedTool,
+} from '@chrischall/mcp-utils/test';
 import { registerFlightTools } from '../src/tools/flights.js';
 import { registerAirportTools } from '../src/tools/airports.js';
 import { registerOperatorTools } from '../src/tools/operators.js';
@@ -12,56 +20,55 @@ import { briefAlertLine } from '../src/tools/hints.js';
 
 /**
  * Context-group hints (`_meta.mint`, the mcp-host context-groups contract),
- * read off `tools/list` — what a host actually sees.
+ * read off the built bundle's `tools/list` — what a host actually sees. The
+ * contract rules are mcp-utils' (`expectMintHintContract`); the intent table
+ * below is this repo's decision.
  */
-type Listed = {
-  name: string;
-  annotations?: Record<string, unknown>;
-  inputSchema: { properties?: Record<string, { enum?: unknown[] }> };
-  _meta?: { mint?: Record<string, unknown> };
+const root = join(import.meta.dirname, '..');
+let tools: ListedTool[];
+
+beforeAll(async () => {
+  tools = await listBundleTools({ root, blankEnv: ['AEROAPI_API_KEY'] });
+}, 120_000);
+
+/** The tools per intent — this table is the assertion. */
+const EXPECTED_BY_INTENT: Record<string, string[]> = {
+  lookup: [
+    'fa_count_flights',
+    'fa_foresight_search',
+    'fa_get_aircraft_owner',
+    'fa_get_airport',
+    'fa_get_airport_delays',
+    'fa_get_airport_flight_counts',
+    'fa_get_airport_flights',
+    'fa_get_airport_routes',
+    'fa_get_airport_weather',
+    'fa_get_alert',
+    'fa_get_alerts_endpoint',
+    'fa_get_flight_history',
+    'fa_get_flight_map',
+    'fa_get_flight_position',
+    'fa_get_flight_route',
+    'fa_get_flight_track',
+    'fa_get_flights',
+    'fa_get_nearby_airports',
+    'fa_get_operator',
+    'fa_get_operator_flights',
+    'fa_get_scheduled_flights',
+    'fa_list_airports',
+    'fa_list_operators',
+    'fa_resolve_airport',
+    'fa_resolve_flight',
+    'fa_search_flight_positions',
+    'fa_search_flights',
+    'fa_search_flights_advanced',
+  ],
+  'whats-on': ['fa_list_alerts'],
+  change: ['fa_create_alert', 'fa_delete_alert', 'fa_set_alerts_endpoint', 'fa_update_alert'],
 };
 
-const DOMAINS = ['school', 'home', 'work', 'family', 'health', 'money', 'travel', 'food'];
-const INTENTS = ['whats-new', 'whats-due', 'whats-on', 'lookup', 'turn-on-off', 'send', 'change', 'other'];
-const CANONICAL_INTENTS = ['whats-new', 'whats-due', 'whats-on'];
-const KEYS = ['domain', 'intent', 'canonical', 'subject', 'when', 'aliases'];
-
-/** The intent every tool declares — this table is the assertion. */
-const EXPECTED_INTENT: Record<string, string> = {
-  fa_get_flights: 'lookup',
-  fa_search_flights: 'lookup',
-  fa_search_flights_advanced: 'lookup',
-  fa_search_flight_positions: 'lookup',
-  fa_count_flights: 'lookup',
-  fa_get_flight_track: 'lookup',
-  fa_get_flight_position: 'lookup',
-  fa_get_flight_route: 'lookup',
-  fa_get_flight_map: 'lookup',
-  fa_get_flight_history: 'lookup',
-  fa_resolve_flight: 'lookup',
-  fa_get_airport: 'lookup',
-  fa_get_airport_flights: 'lookup',
-  fa_get_airport_flight_counts: 'lookup',
-  fa_get_airport_routes: 'lookup',
-  fa_list_airports: 'lookup',
-  fa_get_nearby_airports: 'lookup',
-  fa_get_airport_delays: 'lookup',
-  fa_get_airport_weather: 'lookup',
-  fa_resolve_airport: 'lookup',
-  fa_get_operator: 'lookup',
-  fa_get_operator_flights: 'lookup',
-  fa_list_operators: 'lookup',
-  fa_get_aircraft_owner: 'lookup',
-  fa_get_scheduled_flights: 'lookup',
-  fa_foresight_search: 'lookup',
-  fa_list_alerts: 'whats-on',
-  fa_get_alert: 'lookup',
-  fa_get_alerts_endpoint: 'lookup',
-  fa_create_alert: 'change',
-  fa_update_alert: 'change',
-  fa_delete_alert: 'change',
-  fa_set_alerts_endpoint: 'change',
-};
+const sorted = (r: Record<string, string[]>) =>
+  Object.fromEntries(Object.entries(r).map(([k, v]) => [k, [...v].sort()]));
 
 async function harness() {
   return createTestHarness((s) => {
@@ -75,88 +82,34 @@ async function harness() {
   });
 }
 
-async function listed(): Promise<Listed[]> {
-  const h = await harness();
-  const { tools } = await h.client.listTools();
-  await h.close();
-  return tools as Listed[];
-}
-
 afterEach(() => vi.restoreAllMocks());
 
 describe('_meta.mint on tools/list', () => {
-  it('names every served tool, so a new tool cannot skip the decision', async () => {
-    const names = (await listed()).map((t) => t.name).filter((n) => n !== 'fa_healthcheck');
-    expect(names.sort()).toEqual(Object.keys(EXPECTED_INTENT).sort());
+  it('meets the host contract: one domain (travel), valid hints, hinted everywhere but the healthcheck', () => {
+    expectMintHintContract(tools, { prefix: 'fa', domain: 'travel' });
   });
 
-  it('leaves only the healthcheck unhinted', async () => {
-    const unhinted = (await listed()).filter((t) => !t._meta?.mint).map((t) => t.name);
-    expect(unhinted).toEqual(['fa_healthcheck']);
+  it('declares the intent table, so a new tool cannot skip the decision', () => {
+    expect(sorted(mintHintReport(tools, { prefix: 'fa' }).byIntent)).toEqual(sorted(EXPECTED_BY_INTENT));
   });
 
-  it.each(Object.entries(EXPECTED_INTENT))('%s declares domain travel and intent %s', async (name, intent) => {
-    const tool = (await listed()).find((t) => t.name === name);
-    expect(tool?._meta?.mint?.domain).toBe('travel');
-    expect(tool?._meta?.mint?.intent).toBe(intent);
+  it('marks one canonical read: the alert list for whats-on', () => {
+    expect(mintHintReport(tools, { prefix: 'fa' }).canonical).toEqual(['fa_list_alerts']);
   });
 
-  it('every hint is shaped per the host contract', async () => {
-    for (const t of await listed()) {
-      if (t.name === 'fa_healthcheck') continue;
-      const m = t._meta!.mint!;
-      expect(Object.keys(m).filter((k) => !KEYS.includes(k)), t.name).toEqual([]);
-      expect(DOMAINS, t.name).toContain(m.domain);
-      expect(INTENTS, t.name).toContain(m.intent);
-      const props = t.inputSchema.properties ?? {};
-      if ('canonical' in m) {
-        expect(m.canonical, t.name).toBe(true);
-        expect(t.annotations?.readOnlyHint, t.name).toBe(true);
-        expect(CANONICAL_INTENTS, t.name).toContain(m.intent);
-      }
-      if ('subject' in m) expect(props, t.name).toHaveProperty(m.subject as string);
-      if ('when' in m) {
-        const when = m.when as Record<string, string>;
-        expect(Object.keys(when).sort(), t.name).toEqual(['end', 'start']);
-        expect(props, t.name).toHaveProperty(when.start);
-        expect(props, t.name).toHaveProperty(when.end);
-      }
-      if ('aliases' in m) {
-        const aliases = m.aliases as string[];
-        expect(aliases.length, t.name).toBeLessThanOrEqual(8);
-        for (const a of aliases) {
-          expect(a.length, t.name).toBeLessThanOrEqual(40);
-          expect(a, t.name).toBe(a.toLowerCase());
-          expect(a, t.name).not.toMatch(/fa_/); // words a person says, never a tool name
-        }
-      }
-    }
+  it('the canonical alert list names no subject (nothing listable) and no range (it takes none), and offers brief', () => {
+    const tool = tools.find((t) => t.name === 'fa_list_alerts')!;
+    const mint = tool._meta?.mint as Record<string, unknown>;
+    expect(mint).not.toHaveProperty('subject');
+    expect(mint).not.toHaveProperty('when');
+    expect((tool.inputSchema?.properties?.view as { enum?: unknown[] }).enum).toEqual(['compact', 'full', 'brief']);
   });
 
-  it('writes are never canonical', async () => {
-    for (const t of await listed()) {
-      if (t.annotations?.readOnlyHint !== true) expect(t._meta?.mint?.canonical, t.name).toBeUndefined();
-    }
-  });
-
-  it('marks at most one canonical read per intent: the alert list for whats-on', async () => {
-    const canonical = (await listed())
-      .filter((t) => t._meta?.mint?.canonical === true)
-      .map((t) => [t.name, t._meta!.mint!.intent]);
-    expect(canonical).toEqual([['fa_list_alerts', 'whats-on']]);
-  });
-
-  it('the canonical alert list names no subject (nothing listable) and no range (it takes none), and offers brief', async () => {
-    const tool = (await listed()).find((t) => t.name === 'fa_list_alerts')!;
-    expect(tool._meta!.mint).not.toHaveProperty('subject');
-    expect(tool._meta!.mint).not.toHaveProperty('when');
-    expect(tool.inputSchema.properties?.view?.enum).toEqual(['compact', 'full', 'brief']);
-  });
-
-  it('only the canonical read gains brief', async () => {
-    for (const t of await listed()) {
+  it('only the canonical read gains brief', () => {
+    for (const t of tools) {
       if (t.name === 'fa_list_alerts') continue;
-      expect(t.inputSchema.properties?.view?.enum ?? [], t.name).not.toContain('brief');
+      const view = t.inputSchema?.properties?.view as { enum?: unknown[] } | undefined;
+      expect(view?.enum ?? [], t.name).not.toContain('brief');
     }
   });
 });
@@ -169,7 +122,7 @@ describe('fa_list_alerts view:"brief"', () => {
     const h = await harness();
     const result = await h.client.callTool({ name: 'fa_list_alerts', arguments: { view: 'brief' } });
     await h.close();
-    const text = (result.content as Array<{ type: string; text: string }>)[0].text;
+    const text = textOf(result as Parameters<typeof textOf>[0]);
     return { get, text, envelope: JSON.parse(text) as { untrusted_content: boolean; note: string; data: string[] } };
   }
 
@@ -222,7 +175,7 @@ describe('fa_list_alerts view:"brief"', () => {
     const h = await harness();
     const result = await h.client.callTool({ name: 'fa_list_alerts', arguments: {} });
     await h.close();
-    const text = (result.content as Array<{ type: string; text: string }>)[0].text;
+    const text = textOf(result as Parameters<typeof textOf>[0]);
     expect(JSON.parse(text)).toEqual({ alerts: [{ id: 1, ident: 'UAL1' }] });
   });
 });
@@ -245,6 +198,25 @@ describe('briefAlertLine', () => {
     expect(long.startsWith('\\-- x')).toBe(true);
     expect(long.length).toBeLessThanOrEqual(120);
     expect(long.endsWith('… — no date — active')).toBe(true);
+  });
+
+  it('escapes a bare "--" title and flattens control characters in third-party text (mcp-utils briefLine)', () => {
+    const now = Date.parse('2026-01-01');
+    expect(briefAlertLine({ description: '--' }, now)).toBe('\\-- — no date — active');
+    expect(briefAlertLine({ description: 'home\n\ttrip' }, now)).toBe('home trip — no date — active');
+  });
+
+  it('reads a midnight-UTC start as its calendar date in any user zone (AeroAPI dates are dates, not instants)', () => {
+    const prev = process.env.MCP_USER_TZ;
+    process.env.MCP_USER_TZ = 'America/Los_Angeles';
+    try {
+      expect(briefAlertLine({ ident: 'X1', start: '2026-03-01T00:00:00Z' }, Date.parse('2026-01-01'))).toBe(
+        'X1 — 2026-03-01 — active',
+      );
+    } finally {
+      if (prev === undefined) delete process.env.MCP_USER_TZ;
+      else process.env.MCP_USER_TZ = prev;
+    }
   });
 
   it('reads a non-ISO start as no date rather than inventing one', () => {
