@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.0](https://github.com/chrischall/flightaware-mcp/compare/v1.4.1...v1.5.0) (2026-12-18)
+
+
+### Features
+
+* **alerts:** list flight alerts for a date range ([#195](https://github.com/chrischall/flightaware-mcp/issues/195)) ([b03a347](https://github.com/chrischall/flightaware-mcp/commit/b03a34742bfd1d494c62528502a96500d037c7b1))
+
+
+### Bug Fixes
+
+* adopt mcp-utils 3.13 shared kit (brief view, mint hints, bridge port) ([#192](https://github.com/chrischall/flightaware-mcp/issues/192)) ([7bf8fb8](https://github.com/chrischall/flightaware-mcp/commit/7bf8fb87d5b2f02b3f87924d9534c999709e0d2d))
+* **deps:** Bump cross-spawn ([#190](https://github.com/chrischall/flightaware-mcp/issues/190)) ([867cfa0](https://github.com/chrischall/flightaware-mcp/commit/867cfa08debd9ee662e6de5317e7ab7cd3dbe58d))
+* **deps:** Bump the production-dependencies group across 1 directory with 2 updates ([#194](https://github.com/chrischall/flightaware-mcp/issues/194)) ([6322203](https://github.com/chrischall/flightaware-mcp/commit/632220373f60e4ee234ae076ac9a504bf0d8ff1f))
+* **deps:** Bump the production-dependencies group with 2 updates ([#183](https://github.com/chrischall/flightaware-mcp/issues/183)) ([42b5029](https://github.com/chrischall/flightaware-mcp/commit/42b5029800ae4b6473493847f0721c180f447cc7))
+
 ## [1.4.1](https://github.com/chrischall/flightaware-mcp/compare/v1.4.0...v1.4.1) (2026-11-07)
 
 
