@@ -179,7 +179,7 @@
     },
     {
       "name": "fa_list_alerts",
-      "description": "List configured flight alerts"
+      "description": "List configured flight alerts, optionally for a date range"
     },
     {
       "name": "fa_get_alert",

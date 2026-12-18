@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest';
 import {
   createTestHarness,
+  expectCanonicalReadContract,
   expectMintHintContract,
   listBundleTools,
   mintHintReport,
@@ -97,11 +98,15 @@ describe('_meta.mint on tools/list', () => {
     expect(mintHintReport(tools, { prefix: 'fa' }).canonical).toEqual(['fa_list_alerts']);
   });
 
-  it('the canonical alert list names no subject (nothing listable) and no range (it takes none), and offers brief', () => {
+  it('records every canonical read: the alert list is ranged', () => {
+    expectCanonicalReadContract(tools, { fa_list_alerts: 'ranged' });
+  });
+
+  it('the canonical alert list names no subject (nothing listable), names its date range, and offers brief', () => {
     const tool = tools.find((t) => t.name === 'fa_list_alerts')!;
     const mint = tool._meta?.mint as Record<string, unknown>;
     expect(mint).not.toHaveProperty('subject');
-    expect(mint).not.toHaveProperty('when');
+    expect(mint.when).toEqual({ start: 'start', end: 'end' });
     expect((tool.inputSchema?.properties?.view as { enum?: unknown[] }).enum).toEqual(['compact', 'full', 'brief']);
   });
 
@@ -177,6 +182,102 @@ describe('fa_list_alerts view:"brief"', () => {
     await h.close();
     const text = textOf(result as Parameters<typeof textOf>[0]);
     expect(JSON.parse(text)).toEqual({ alerts: [{ id: 1, ident: 'UAL1' }] });
+  });
+});
+
+describe('fa_list_alerts date range', () => {
+  const watch = (ident: string, start?: string, end?: string) => ({ ident, start, end, enabled: true });
+
+  async function call(args: Record<string, unknown>, page: unknown) {
+    const get = vi.spyOn(client, 'get').mockResolvedValue(page);
+    const h = await harness();
+    const result = await h.client.callTool({ name: 'fa_list_alerts', arguments: args });
+    await h.close();
+    return { get, result, text: textOf(result as Parameters<typeof textOf>[0]) };
+  }
+  const idents = (text: string) =>
+    (JSON.parse(text) as { data: string[] }).data.map((l) => (l.startsWith('-- ') ? l : l.split(' — ')[0]));
+
+  const SPANS = {
+    alerts: [
+      watch('BEFORE1', '2099-06-01', '2099-06-09'),
+      watch('ENDSON1', '2099-06-01', '2099-06-10'),
+      watch('INSIDE1', '2099-06-11T00:00:00Z', '2099-06-11'),
+      watch('STARTS1', '2099-06-12', '2099-06-20'),
+      watch('AFTER1', '2099-06-13', '2099-06-13'),
+      watch('SPANS1', '2099-01-01', '2099-12-31'),
+      watch('NOEND1', '2099-06-01'),
+      watch('NOEND2', '2099-06-13'),
+      watch('NOSTART1', undefined, '2099-06-10'),
+      watch('NOSTART2', undefined, '2099-06-09'),
+    ],
+    links: null,
+    num_pages: 1,
+  };
+
+  it('keeps the alerts active on any day of the range, both ends inclusive', async () => {
+    const { text } = await call({ view: 'brief', start: '2099-06-10', end: '2099-06-12' }, SPANS);
+    expect(idents(text)).toEqual(['ENDSON1', 'INSIDE1', 'STARTS1', 'SPANS1', 'NOEND1', 'NOSTART1']);
+  });
+
+  it('leaves an omitted end open', async () => {
+    const from = await call({ view: 'brief', start: '2099-06-13' }, SPANS);
+    expect(idents(from.text)).toEqual(['STARTS1', 'AFTER1', 'SPANS1', 'NOEND1', 'NOEND2']);
+    const until = await call({ view: 'brief', end: '2099-06-01' }, SPANS);
+    expect(idents(until.text)).toEqual(['BEFORE1', 'ENDSON1', 'SPANS1', 'NOEND1', 'NOSTART1', 'NOSTART2']);
+  });
+
+  it('counts the alerts with no dates in one note instead of dropping them silently', async () => {
+    const range = { view: 'brief', start: '2099-06-10', end: '2099-06-12' };
+    const one = await call(range, { alerts: [watch('OPEN1'), watch('INSIDE1', '2099-06-11', '2099-06-11')] });
+    expect(idents(one.text)).toEqual(['-- 1 alert with no dates not shown', 'INSIDE1']);
+    const two = await call(range, { alerts: [watch('OPEN1'), watch('OPEN2', 'soon')] });
+    expect(idents(two.text)).toEqual(['-- 2 alerts with no dates not shown', '-- none']);
+  });
+
+  it('asks AeroAPI for every page it may, unless the caller set max_pages', async () => {
+    const range = { view: 'brief', start: '2099-06-10', end: '2099-06-12' };
+    expect((await call(range, SPANS)).get).toHaveBeenLastCalledWith('/alerts?max_pages=20');
+    expect((await call({ ...range, max_pages: 2 }, SPANS)).get).toHaveBeenLastCalledWith('/alerts?max_pages=2');
+  });
+
+  it('never says "none" while a page is still unchecked', async () => {
+    const { text } = await call(
+      { view: 'brief', start: '2099-06-10', end: '2099-06-12' },
+      { alerts: [watch('AFTER1', '2099-06-13')], links: { next: '/alerts?cursor=abc' } },
+    );
+    expect(idents(text)).toEqual(['-- later pages not checked against these dates', '-- more']);
+  });
+
+  it('filters compact and full too, saying what the range left out', async () => {
+    for (const view of [undefined, 'full']) {
+      const { text } = await call(
+        { view, start: '2099-06-10', end: '2099-06-12' },
+        { alerts: [watch('OPEN1'), watch('AFTER1', '2099-06-13'), watch('INSIDE1', '2099-06-11')], links: null, num_pages: 1 },
+      );
+      expect(JSON.parse(text)).toEqual({
+        alerts: [{ ident: 'INSIDE1', start: '2099-06-11', enabled: true }],
+        links: null,
+        num_pages: 1,
+        date_range: { start: '2099-06-10', end: '2099-06-12', undated_not_shown: 1, later_pages_not_checked: false },
+      });
+    }
+  });
+
+  it('refuses a range that ends before it starts, and a date that is not YYYY-MM-DD, without a request', async () => {
+    const backwards = await call({ start: '2099-06-12', end: '2099-06-10' }, SPANS);
+    expect(backwards.result.isError).toBe(true);
+    expect(backwards.text).toMatch(/end .*before start/);
+    expect(backwards.get).not.toHaveBeenCalled();
+    const badDate = await call({ start: 'tomorrow' }, SPANS);
+    expect(badDate.result.isError).toBe(true);
+    expect(badDate.get).not.toHaveBeenCalled();
+  });
+
+  it('lists everything, one request with no added paging, when no dates are given', async () => {
+    const { text, get } = await call({ view: 'brief' }, { alerts: [...SPANS.alerts, watch('OPEN1')], links: null });
+    expect(get).toHaveBeenCalledWith('/alerts');
+    expect(idents(text)).toEqual([...SPANS.alerts.map((a) => a.ident), 'OPEN1']);
   });
 });
 

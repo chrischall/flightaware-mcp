@@ -142,8 +142,16 @@ More on how FlightAware sits in the travel group:
   expired … | paused>`, with `-- none` for an account with no alerts and
   `-- more` when AeroAPI has another page (AeroAPI gives no total). It names
   no `subject` — AeroAPI is one account's key with no listable set of the
-  person's subjects — and no `when`, as the alert list takes no date range.
-  Alerts need a Standard/Premium AeroAPI tier, so on a Personal key the group
+  person's subjects.
+- **Date range:** `start` / `end` (`YYYY-MM-DD`, both inclusive, either one
+  optional) keep the alerts active on any day of the range, so one that began
+  earlier and is still running is listed under its own start date. A missing
+  start or end date leaves that side open. Alerts with neither are counted in a
+  note (`-- 2 alerts with no dates not shown`), never listed. A ranged call
+  asks AeroAPI for up to 20 pages (billed per page) unless `max_pages` is set;
+  if pages remain, it says `-- later pages not checked against these dates`.
+  `compact` and `full` apply the range too and report it as `date_range`.
+- **Tier:** alerts need a Standard/Premium AeroAPI tier, so on a Personal key the group
   reports this source's 401 rather than a list.
 - **Aliases:** the lookups carry the words people say (`flight status`,
   `delayed`, `departures`, `airline`, `tail number`, …).

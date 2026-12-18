@@ -33,6 +33,8 @@ Get a key at [flightaware.com/aeroapi/portal](https://www.flightaware.com/aeroap
 | Alerts | `fa_list_alerts`, `fa_get_alert`, `fa_create_alert`, `fa_update_alert`, `fa_delete_alert`, `fa_get_alerts_endpoint`, `fa_set_alerts_endpoint` |
 | Health | `fa_healthcheck` — is this connector working? Reports whether AEROAPI_API_KEY resolved, whether AeroAPI accepted it, and what to fix. Uses a static-cached lookup, so repeat checks are not re-billed. |
 
+`fa_list_alerts` takes an optional `start` / `end` (`YYYY-MM-DD`, both inclusive) and then lists only the alerts active on any day of that range. AeroAPI cannot filter alerts by date, so a ranged call asks for up to 20 pages (billed per page) unless you set `max_pages`; alerts with no dates are counted in a note, not listed.
+
 Alert mutations (`fa_create_alert`, `fa_update_alert`, `fa_delete_alert`, `fa_set_alerts_endpoint`) ask you to confirm before they write — see [Confirmations](#confirmations).
 
 ## Confirmations
