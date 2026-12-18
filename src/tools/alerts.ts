@@ -1,15 +1,18 @@
 import { z } from 'zod';
 import type { McpServer, ServerContext } from '@modelcontextprotocol/server';
 import {
+  briefNote,
+  briefWindowParams,
   confirmationFromEnv,
   confirmTokenParam,
+  McpToolError,
   minifiedResult,
   requireConfirmationWithFallback,
 } from '@chrischall/mcp-utils';
 import { alertListKit, viewArg, viewResponse } from '../view.js';
 import { client } from '../client.js';
 import { AirportCode, AlertId, FlightIdent, pageParams, qs } from './shared.js';
-import { ALERT_ALIASES, briefAlertPage, travelMeta } from './hints.js';
+import { ALERT_ALIASES, alertsInRange, briefAlertPage, travelMeta } from './hints.js';
 
 // The Alerts API requires a Standard/Premium AeroAPI tier; the free Personal
 // tier returns 401 for every /alerts endpoint. Surfaced in each tool's
@@ -19,6 +22,10 @@ const TIER = ' Requires a Standard or Premium AeroAPI tier (the free Personal ti
 // How every alert mutation asks before it writes, appended to its description.
 const CONFIRM =
   ' Asks the user to confirm first: a confirmation prompt where the client supports one (unless the server sets MCP_CONFIRM_ELICITATION=off); otherwise the first call returns a preview of the request (method, path, body) and a confirmToken, makes NO network call, and only a repeat call with that token proceeds (see MCP_CONFIRM_MODE).';
+
+// AeroAPI cannot filter alerts by date and promises no order, so a ranged list
+// asks for every page it may in the one request (the cap in `pageParams`).
+const RANGED_MAX_PAGES = 20;
 
 /** The mutable fields of a flight alert (shared by create + update). */
 const alertConfigSchema = {
@@ -110,15 +117,44 @@ export function registerAlertTools(server: McpServer): void {
     'fa_list_alerts',
     {
       description:
-        'List the flight alerts configured on your AeroAPI account — the flights you are watching.' + TIER,
+        'List the flight alerts configured on your AeroAPI account — the flights you are watching. With start and/or end (YYYY-MM-DD, inclusive), only the alerts active on any day of that range; alerts with no dates are counted, not listed.' +
+        TIER,
       annotations: { readOnlyHint: true, openWorldHint: true },
-      _meta: travelMeta('whats-on', { canonical: true, aliases: ALERT_ALIASES }),
+      _meta: travelMeta('whats-on', {
+        canonical: true,
+        aliases: ALERT_ALIASES,
+        when: { start: 'start', end: 'end' },
+      }),
       inputSchema: z.object({
         view: alertListKit.viewArg(),
+        ...briefWindowParams(),
         ...pageParams,
+        max_pages: pageParams.max_pages.describe(
+          `${pageParams.max_pages.description} With start or end the default is ${RANGED_MAX_PAGES}, so the whole list is checked against the range.`,
+        ),
       }),
     },
-    async ({ max_pages, cursor, view }) => {
+    async ({ max_pages, cursor, view, start, end }) => {
+      if (start !== undefined || end !== undefined) {
+        if (start !== undefined && end !== undefined && end < start) {
+          throw new McpToolError(`end (${end}) is before start (${start}).`, {
+            hint: 'Pass the earlier day as start; both days are inclusive.',
+          });
+        }
+        const page = await client.get(`/alerts${qs({ max_pages: max_pages ?? RANGED_MAX_PAGES, cursor })}`);
+        const { data, undated, more } = alertsInRange(page, { start, end });
+        if (alertListKit.isBrief(view)) {
+          const { lines } = briefAlertPage(data);
+          // Among the lines, so an unfinished check never reads as "-- none".
+          if (more) lines.push(briefNote('later pages not checked against these dates'));
+          const header = undated ? [`${undated} alert${undated === 1 ? '' : 's'} with no dates not shown`] : [];
+          return alertListKit.briefResult(lines, { header, more });
+        }
+        return alertListKit.viewResponse(view, {
+          ...(data as object),
+          date_range: { start, end, undated_not_shown: undated, later_pages_not_checked: more },
+        });
+      }
       const data = await client.get(`/alerts${qs({ max_pages, cursor })}`);
       if (alertListKit.isBrief(view)) {
         const { lines, more } = briefAlertPage(data);

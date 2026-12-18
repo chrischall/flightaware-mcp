@@ -55,7 +55,8 @@ so the host's install-time `tools/list` probe still succeeds.
   written with mcp-utils' `resolveOutputDir` + `writeBinaryOutput`.
 - `src/tools/hints.ts` — `_meta.mint` context-group hints (`travelMeta` =
   mcp-utils `mintMeta('travel')`) and the brief lines (mcp-utils `briefLine`)
-  of the one canonical read, `fa_list_alerts` (*what's on*);
+  of the one canonical read, `fa_list_alerts` (*what's on*; ranged by `start`/`end`, filtered here by
+  overlap because AeroAPI has no date filter for alerts);
   `tests/mint-hints.test.ts` holds the built bundle's tools/list to the
   contract (`expectMintHintContract`) and the repo's intent table.
 - `src/view.ts` — the `view` rungs via mcp-utils `createViewKit` (compact =

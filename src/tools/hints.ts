@@ -1,4 +1,4 @@
-import { briefDate, briefLine, NO_DATE } from '@chrischall/mcp-utils';
+import { briefDate, briefLine, inBriefWindow, NO_DATE } from '@chrischall/mcp-utils';
 import { mintMeta } from '@chrischall/mcp-utils/mint';
 
 /**
@@ -11,8 +11,9 @@ import { mintMeta } from '@chrischall/mcp-utils/mint';
  * subjects (no children, properties or accounts) and no hint names a
  * `subject`. The one read that is about the PERSON rather than the world is
  * the account's flight alerts — the flights they are watching — so
- * `fa_list_alerts` is the canonical *what's on* read. It takes no date range,
- * so it names no `when`. Nothing here answers *what's new* or *what's due*.
+ * `fa_list_alerts` is the canonical *what's on* read. It is RANGED: its
+ * `start`/`end` (named by `when`) keep the alerts active on any day of the
+ * range. Nothing here answers *what's new* or *what's due*.
  */
 export const travelMeta = mintMeta('travel');
 
@@ -86,6 +87,53 @@ export function briefAlertLine(alert: RawAlert, now: number = Date.now()): strin
   return briefLine({ title, date: alertDate(alert.start), status });
 }
 
+/** An inclusive `YYYY-MM-DD` range; an omitted end is open. */
+export interface AlertRange {
+  start?: string;
+  end?: string;
+}
+
+/** What {@link alertsInRange} kept, and what it could not place. */
+export interface RangedAlerts {
+  /** The payload with `alerts` narrowed to the range; everything else as AeroAPI sent it. */
+  data: unknown;
+  /** Alerts left out because they carry neither a start nor an end date. */
+  undated: number;
+  /** AeroAPI has another page, whose alerts were not checked against the range. */
+  more: boolean;
+}
+
+/** Whether AeroAPI has a page after this one. */
+const hasNextPage = (data: unknown): boolean => {
+  const next = (data as { links?: { next?: string | null } | null } | null)?.links?.next;
+  return typeof next === 'string' && next !== '';
+};
+
+/**
+ * Narrow a `GET /alerts` page to the alerts active on any day of `range`.
+ * AeroAPI has no date filter for alerts, so it happens here, on the same
+ * calendar dates the brief line prints. An alert is a span, not a day: one
+ * that started before the range and ends inside or after it is still being
+ * watched, so the test is overlap. A missing start or end leaves that side of
+ * the span open; an alert with neither is in no range and is counted instead.
+ */
+export function alertsInRange(data: unknown, range: AlertRange): RangedAlerts {
+  const more = hasNextPage(data);
+  const alerts = (data as { alerts?: Array<RawAlert | null> | null } | null)?.alerts;
+  if (!Array.isArray(alerts)) return { data, undated: 0, more };
+  let undated = 0;
+  const kept = alerts.filter((alert) => {
+    const from = alertDate(alert?.start);
+    const until = alertDate(alert?.end);
+    if (!from && !until) {
+      undated++;
+      return false;
+    }
+    return (!from || inBriefWindow(from, undefined, range.end)) && (!until || inBriefWindow(until, range.start));
+  });
+  return { data: { ...(data as object), alerts: kept }, undated, more };
+}
+
 /**
  * The brief rung of `fa_list_alerts`, before the envelope: one line per alert,
  * and whether AeroAPI has another page. Brief never fetches that page
@@ -94,8 +142,7 @@ export function briefAlertLine(alert: RawAlert, now: number = Date.now()): strin
  * envelope; `-- none` for an empty account).
  */
 export function briefAlertPage(data: unknown): { lines: string[]; more: boolean } {
-  const page = (data ?? {}) as { alerts?: RawAlert[] | null; links?: { next?: string | null } | null };
+  const page = (data ?? {}) as { alerts?: RawAlert[] | null };
   const alerts = Array.isArray(page.alerts) ? page.alerts : [];
-  const more = typeof page.links?.next === 'string' && page.links.next !== '';
-  return { lines: alerts.map((a) => briefAlertLine(a ?? {})), more };
+  return { lines: alerts.map((a) => briefAlertLine(a ?? {})), more: hasNextPage(data) };
 }

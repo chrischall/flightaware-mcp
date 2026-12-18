@@ -145,7 +145,7 @@ call, and only a repeat call with that token sends it.
 
 | Tool | Method + path | Write? | Notes |
 | --- | --- | --- | --- |
-| `fa_list_alerts` | `GET /alerts` | read | `{ alerts: [...], links, num_pages }`. **[pinned-from-spec]** |
+| `fa_list_alerts` | `GET /alerts` | read | `{ alerts: [...], links, num_pages }`. Query: `max_pages`, `cursor`; no date filter, so the tool's `start` / `end` (`YYYY-MM-DD`, inclusive) are applied here, to the alerts active on any day of the range. **[pinned-from-spec]** |
 | `fa_get_alert` | `GET /alerts/{id}` | read | id = alert id (integer). **[verify-pending]** |
 | `fa_create_alert` | `POST /alerts` | **write** | Body: `{ ident?, origin?, destination?, aircraft_type?, start_date?, end_date?, max_weekly?, eta?, arrival?, cancelled?, departure?, diverted?, filed?, hold?, events?, is_from_block? }`. Returns `Location` header with new alert id. **[verify-pending]** |
 | `fa_update_alert` | `PUT /alerts/{id}` | **write** | Same body shape; replaces the alert. **[verify-pending]** |
