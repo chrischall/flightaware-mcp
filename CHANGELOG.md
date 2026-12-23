@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.1](https://github.com/chrischall/flightaware-mcp/compare/v1.5.0...v1.5.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** bump @chrischall/mcp-utils to 3.17.1 ([#200](https://github.com/chrischall/flightaware-mcp/issues/200)) ([b2e7775](https://github.com/chrischall/flightaware-mcp/commit/b2e777526a455a211f5d118f797d3beeef6199ec))
+* **deps:** Bump the production-dependencies group with 2 updates ([#197](https://github.com/chrischall/flightaware-mcp/issues/197)) ([32e43ac](https://github.com/chrischall/flightaware-mcp/commit/32e43ace3887a146350f291b8380a8d963a514a4))
+
 ## [1.5.0](https://github.com/chrischall/flightaware-mcp/compare/v1.4.1...v1.5.0) (2026-12-18)
 
 
